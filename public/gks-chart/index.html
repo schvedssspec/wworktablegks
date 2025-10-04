@@ -1,0 +1,904 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0,user-scalable=no">
+  <title>ГКС 1.1 — График (липкие группы слева)</title>
+  <style>
+    :root{
+      --bee-yellow:#FFD200;
+      --bee-black:#000;
+      --stripe:48px;
+      --line:#caa400;
+      --text:#ffe680;
+      --cell:32px;
+      --font-size:14px;
+      --toolbar-h:64px;
+      --float-h:60px;
+    }
+    html,body{height:100%; margin:0}
+    body{
+      background:repeating-linear-gradient(180deg,var(--bee-black) 0 calc(var(--stripe)),
+      var(--bee-yellow) calc(var(--stripe)) calc(var(--stripe)*2));
+      color:var(--text);
+      font:var(--font-size)/1.4 -apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Arial,system-ui;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .app{
+      max-width:1400px; margin:10px auto; padding:10px;
+      border:2px solid rgba(255,210,0,.25); background:rgba(0,0,0,.94);
+      box-shadow:0 10px 30px rgba(0,0,0,.35); border-radius:14px;
+      min-height:calc(100vh - 20px); display:flex; flex-direction:column;
+    }
+    .toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin-bottom:6px; position:sticky; top:0; z-index:80; background:#0a0a0a; padding:8px; border-radius:10px}
+    .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+    .btn{background:#111;border:1px solid var(--line);color:var(--text);padding:8px 10px;border-radius:8px;cursor:pointer;touch-action:manipulation}
+    .btn.yellow{background:var(--bee-yellow); color:#000; border-color:#000}
+    .btn.red{background:#a20; color:#fff; border-color:#600}
+    .btn.ghost{background:transparent}
+    .btn.icon{padding:4px 6px}
+    .inp{padding:6px 8px;border-radius:8px;border:1px solid var(--line);background:#fff;color:#000}
+    .badge{display:inline-flex;align-items:center;gap:6px;padding:4px 8px;border:1px solid var(--line);border-radius:8px;background:#000}
+    .legend{display:flex; gap:10px; flex-wrap:wrap; margin:4px 0 8px}
+    .legend .dot{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px}
+    .dot-r{background:#15803d}.dot-v{background:#b91c1c}.dot-ot{background:#1d4ed8}.dot-bl{background:#7e22ce}
+    .table-wrap{flex:1 1 auto; min-height:0; overflow:auto; border:1px solid var(--line); border-radius:10px; touch-action:pan-x pan-y; -webkit-overflow-scrolling:touch}
+    table{border-collapse:separate; border-spacing:0; width:100%}
+    th,td{border-left:1px solid rgba(202,164,0,.5); padding:6px 8px; text-align:center; white-space:nowrap}
+    thead{display:none}
+    .weekend{background:#241f00 !important; color:#ffe680 !important}
+    th.emp, td.emp{min-width:260px}
+    th.emp, td.emp{position:sticky; left:0; z-index:30; background:#0a0a0a; text-align:left}
+    td.emp{background:#0b0b0b}
+    .emp-inner{display:flex;align-items:center;justify-content:space-between;gap:10px}
+    .emp-name{color:#ffe; text-decoration:underline; text-underline-offset:3px}
+    .emp-name.work-today{background:#FFD200; color:#000; border-radius:6px; padding:2px 6px; font-weight:800}
+    .emp-meta{display:flex;gap:8px; align-items:center}
+
+    tr.group-row td.group-left { position: sticky; left: 0; z-index: 40; background:#FFD200; color:#000; font-weight:800; letter-spacing:.2px; }
+    tr.group-row td.filler { background:#FFD200; border-left:1px solid rgba(202,164,0,.5); }
+
+    .cell{ display:inline-flex; align-items:center; justify-content:center; width:var(--cell); height:var(--cell); border-radius:7px; font-weight:800; color:#fff }
+    .c-r{background:#15803d} .c-v{background:#b91c1c} .c-ot{background:#1d4ed8} .c-bl{background:#7e22ce}
+    .dim{opacity:.35}
+    .ring{outline:2px solid #ffd769; outline-offset:1px; border-radius:8px}
+
+    .compact{ --cell:22px; --font-size:12px; }
+    .compact th, .compact td{padding:4px 6px}
+    .compact th.emp, .compact td.emp{min-width:200px}
+
+    @media (max-width: 768px){
+      :root{ --cell:30px; --font-size:13px; }
+      .compact{ --cell:24px; --font-size:12px; }
+      th.emp, td.emp{min-width:210px}
+      .compact th.emp, .compact td.emp{min-width:170px}
+      .toolbar .row:first-child h1{font-size:16px}
+      .btn{padding:7px 9px}
+    }
+
+    /* Плавающая шапка */
+    .float-head{position:sticky; top:68px; z-index:70; background:#0a0a0a; border:1px solid var(--line); border-radius:10px; margin-bottom:6px; overflow:auto}
+    .float-row{display:flex}
+    .float-cell{flex:0 0 var(--cell); display:flex; flex-direction:column; align-items:center; justify-content:center; height:56px; border-left:1px solid rgba(202,164,0,.5); padding:6px 8px; white-space:nowrap}
+    .float-emp{flex:0 0 260px; position:sticky; left:0; background:#0a0a0a; z-index:60; text-align:left; font-weight:600}
+    .float-cell.weekend{background:#241f00; color:#ffe680}
+    .float-cell .wd{font-size:11px; text-transform:uppercase; opacity:.95}
+    .float-cell .d1{font-size:16px; font-weight:800; line-height:1}
+    .float-cell .dcount{font-size:11px; line-height:1; margin-top:2px; opacity:.95} /* цифра под днём */
+    .float-cell button{margin-left:6px}
+
+    /* Модалки */
+    .modal-back{position:fixed; inset:0; background:rgba(0,0,0,.55); display:flex; align-items:center; justify-content:center; z-index:100}
+    .modal{width:min(880px,calc(100vw - 24px)); max-height:80vh; overflow:auto; background:#0b0b0b; border:1px solid var(--line); border-radius:12px; padding:14px; color:var(--text)}
+    .grid2{display:grid; grid-template-columns:1fr 1fr; gap:10px}
+    .rows{display:grid; grid-template-columns: 1fr auto; gap:8px; align-items:center}
+    .chip{border:1px solid var(--line); background:#000; color:#var(--text); border-radius:8px; padding:6px 10px; cursor:pointer; margin-right:6px}
+    .chip.active{background:#FFD200; color:#000; border-color:#000}
+    .muted{opacity:.8; font-size:13px}
+    .mini-cell{display:inline-flex; align-items:center; justify-content:center; width:28px; height:28px; border-radius:6px; font-weight:800; color:#fff; margin:1px}
+    .mini-r{background:#15803d}.mini-v{background:#b91c1c}.mini-ot{background:#1d4ed8}.mini-bl{background:#7e22ce}
+    .mini-weekend{box-shadow:inset 0 0 0 2px #241f00}
+    .summary{display:flex; gap:8px; flex-wrap:wrap; margin-top:8px}
+    .summary .pill{border:1px solid var(--line); padding:4px 8px; border-radius:999px; background:#000}
+  </style>
+</head>
+<body>
+  <div class="app" id="app"></div>
+
+  <script>
+    const JSONBIN_ID = "68dc3146d0ea881f4090cef8";
+    const JSONBIN_KEY = "$2a$10$mHqWp/xrr.onMAAtH6W2c.zEA17AvqzWeUJARU7gGYKGQDgxDFf5a";
+    const JSONBIN_URL = JSONBIN_ID ? ("https://api.jsonbin.io/v3/b/" + JSONBIN_ID) : "";
+
+    async function loadFromBackend(){
+      if(!JSONBIN_URL || !JSONBIN_KEY) return null;
+      try{
+        const r = await fetch(JSONBIN_URL, { headers: { "X-Master-Key": JSONBIN_KEY } });
+        const j = await r.json();
+        return (j && j.record) ? j.record : null;
+      }catch(e){
+        console.warn("JSONBin load error:", e);
+        return null;
+      }
+    }
+    async function saveToBackend(payload){
+      if(!JSONBIN_URL || !JSONBIN_KEY) return false;
+      try{
+        const r = await fetch(JSONBIN_URL, {
+          method:"PUT",
+          headers:{ "Content-Type":"application/json", "X-Master-Key": JSONBIN_KEY },
+          body: JSON.stringify(payload)
+        });
+        const j = await r.json();
+        return !!(j && j.record);
+      }catch(e){
+        console.warn("JSONBin save error:", e);
+        return false;
+      }
+    }
+
+    const groups = ["Москва","Лобня/Долгопрудный","АУП"];
+    const ADMIN_PASSWORD = "admin";
+
+    function id(){ return Math.random().toString(36).slice(2,9); }
+    function sClone(o){ return JSON.parse(JSON.stringify(o)); }
+    function initData(){
+      return {
+        employees: [
+          { id:id(), name:"Иванов И.И.", group:"Москва", assignments:{} },
+          { id:id(), name:"Петров П.П.", group:"Москва", assignments:{} },
+          { id:id(), name:"Сидоров С.С.", group:"Лобня/Долгопрудный", assignments:{} },
+          { id:id(), name:"Кузнецова А.", group:"АУП", assignments:{} },
+        ]};
+    }
+    function daysInMonth(y,m){ return new Date(y, m+1, 0).getDate(); }
+    function keyFor(y,m,d){ return `${y}-${m}-${d}`; }
+    function isWeekend(y,m,d1){ const w = new Date(y,m,d1).getDay(); return w===0 || w===6; }
+    function ruMonth(i){ return new Date(2000, i, 1).toLocaleString("ru-RU",{month:"long"}); }
+    function ruWeekday(y,m,d1){ return new Date(y,m,d1).toLocaleString("ru-RU",{weekday:"short"}); }
+
+    const state = {
+      year: new Date().getFullYear(),
+      month: new Date().getMonth(),
+      data: initData(),
+      isAdmin: false,
+      selectedEmpId: null,
+      cloudReady: !!(JSONBIN_URL && JSONBIN_KEY),
+      compact: false,
+      viewMode: 'month',         // фиксированный режим месяца
+      weekStart: 0,              // не используем
+      cellScale: 1,
+      focusDay: null,
+      showGen: false,
+      dayEditor: { open:false, day:null, filter:"", perGroupN:{} },
+      empGen: { open:false, empId:null },
+      empView: { open:false, empId:null },   // <-- Новый просмотр графика сотрудника
+      mobile: false              // мобильный режим отключен
+    };
+
+    let saveTimer=null;
+    function persist(){
+      if(!state.cloudReady) return;
+      clearTimeout(saveTimer);
+      saveTimer = setTimeout(async ()=>{ await saveToBackend(state.data); },300);
+    }
+
+    // === ИЗМЕНЕНО: считаем только группу "Москва" ===
+    function workCountMoscowOnly(dayIndex){
+      const k = keyFor(state.year, state.month, dayIndex);
+      let n = 0;
+      for(const e of state.data.employees){
+        if(e.group !== 'Москва') continue;
+        if((e.assignments||{})[k] === 'р') n++;
+      }
+      return n;
+    }
+
+    function centerDayCol(dayIndex){
+      const wrap = document.getElementById('tbl-wrap');
+      const fHead = document.getElementById('float-head');
+      if(!wrap || !fHead || dayIndex==null) return;
+      const empColW = (() => {
+        const el = document.querySelector('.float-emp');
+        return el ? el.getBoundingClientRect().width : 260;
+      })();
+      const appEl = document.getElementById('app');
+      const cs = getComputedStyle(appEl);
+      const cellW = parseFloat(cs.getPropertyValue('--cell')) || 32;
+      const targetCenter = empColW + dayIndex * cellW + cellW/2;
+      const viewW = wrap.clientWidth;
+      const newScroll = Math.max(0, targetCenter - viewW/2);
+      wrap.scrollLeft = newScroll; fHead.scrollLeft = newScroll;
+    }
+
+    function render(){
+      const days = daysInMonth(state.year, state.month);
+
+      const toolbar = `
+        <div class="toolbar">
+          <div class="row"><h1 style="margin:0;font-size:18px;font-weight:800">ГКС 1.1 — График</h1></div>
+          <div class="row" style="gap:8px">
+            <select class="inp" id="sel-month">
+              ${Array.from({length:12}).map((_,i)=>`<option value="${i}" ${i===state.month?"selected":""}>${ruMonth(i)}</option>`).join("")}
+            </select>
+            <input class="inp" type="number" id="inp-year" value="${state.year}" style="width:86px">
+            <button class="btn" id="btn-compact">${state.compact?'Обычный вид':'Компактный вид'}</button>
+
+            ${!state.isAdmin
+              ? `<button class="btn yellow" id="btn-admin">Редактировать</button>`
+              : `<button class="btn yellow" id="btn-day-editor-open">Редактор дня</button><button class="btn red" id="btn-logout">Выйти</button>`}
+
+            <button class="btn" id="btn-add">Добавить</button>
+            <button class="btn" id="btn-clear">Очистить</button>
+            <button class="btn" id="btn-gen">Сформировать</button>
+            <button class="btn" id="btn-emp-view">График сотрудника</button> <!-- Новый запуск модалки -->
+          </div>
+        </div>
+        <div class="legend">
+          <span><i class="dot dot-r"></i>р — рабочий</span>
+          <span><i class="dot dot-v"></i>в — выходной</span>
+          <span><i class="dot dot-ot"></i>от — отпуск</span>
+          <span><i class="dot dot-bl"></i>бл — больничный</span>
+        </div>`;
+
+      const headCols = Array.from({length:days}).map((_,i)=>i);
+
+      const floatHead = `
+        <div class="float-head" id="float-head">
+          <div class="float-row">
+            <div class="float-cell float-emp">Сотрудник / День</div>
+            ${headCols.map(i=>{
+              const d1=i+1, wk=isWeekend(state.year,state.month,d1), wd=ruWeekday(state.year,state.month,d1);
+              const isFocus = state.focusDay===i;
+              const thAct = !state.isAdmin ? 'data-act="focus-day"' : '';
+              const editBtn = state.isAdmin ? `<button class="btn icon" data-act="open-day-editor" data-day="${i}" title="Редактор дня ✎">✎</button>` : '';
+              const cnt = workCountMoscowOnly(i); /* <-- только Москва */
+              return `<div class="float-cell ${wk?'weekend':''} ${isFocus?'ring':''}" ${thAct} data-day="${i}">
+                        <div class="wd">${wd}</div>
+                        <div class="d1">${d1}</div>
+                        <div class="dcount">${cnt}</div>
+                        ${editBtn}
+                      </div>`;
+            }).join("")}
+          </div>
+        </div>`;
+
+      let tbody = `<tbody>`;
+      for(const g of groups){
+        tbody += `
+          <tr class="group-row">
+            <td class="group-left" style="min-width:260px">${g}</td>
+            ${headCols.map(()=>`<td class="filler"></td>`).join('')}
+          </tr>`;
+        const emps = state.data.employees
+          .filter(e=>e.group===g)
+          .sort((a,b)=>a.name.localeCompare(b.name,'ru',{sensitivity:'base'}));
+        for(const emp of emps){
+          const isActiveRow = state.selectedEmpId===emp.id;
+          const isDimByDay = (!state.isAdmin && state.focusDay!=null) ? !worksOn(emp, state.focusDay) : false;
+          const trClass = (state.selectedEmpId ? (isActiveRow?'':'dim') : '') + (isDimByDay ? ' dim' : '');
+          const nameHighlight = (!state.isAdmin && state.focusDay!=null && worksOn(emp, state.focusDay)) ? 'work-today' : '';
+          tbody += `
+            <tr class="${trClass.trim()}">
+              <td class="emp">
+                <div class="emp-inner">
+                  <div>
+                    <button class="emp-name btn ghost ${nameHighlight}" data-act="open-emp-view" data-id="${emp.id}" title="Открыть график сотрудника">${emp.name}</button>
+                    ${state.isAdmin?`<button class="btn icon" title="Сформировать по сотруднику" data-act="open-emp-gen" data-id="${emp.id}">⚙️</button>`:''}
+                  </div>
+                  <div class="emp-meta">
+                    ${state.isAdmin?`<button class="btn icon red" data-act="del-emp" data-id="${emp.id}" title="Удалить" aria-label="Удалить" style="padding:4px 6px">🗑️</button>`:''}
+                  </div>
+                </div>
+              </td>`;
+          for(const i of headCols){
+            const d1=i+1, k=keyFor(state.year,state.month,i);
+            const val=(emp.assignments||{})[k];
+            const wk=isWeekend(state.year,state.month,d1);
+            const cls = val ? (val==='р'?'c-r':val==='в'?'c-v':val==='от'?'c-ot':'c-bl') : '';
+            const ring = (isActiveRow && val==='р') ? ' ring' : '';
+            const tdAct = !state.isAdmin ? 'data-act="focus-day"' : '';
+            tbody += `
+              <td class="${wk && !val ? 'weekend':''}" ${tdAct} data-day="${i}">
+                <div class="cell ${cls}${ring}" data-act="${state.isAdmin?'toggle':''}" data-id="${emp.id}" data-day="${i}">${val||''}</div>
+              </td>`;
+          }
+          tbody += `</tr>`;
+        }
+      }
+      tbody += `</tbody>`;
+
+      const appEl = document.getElementById('app');
+      appEl.classList.toggle('compact', state.compact);
+      appEl.style.setProperty('--cell', ( (state.compact?22:32) * state.cellScale) + 'px');
+
+      const oldWrap = document.getElementById('tbl-wrap');
+      const oldSL = oldWrap ? oldWrap.scrollLeft : 0;
+      const oldST = oldWrap ? oldWrap.scrollTop : 0;
+
+      appEl.innerHTML = `${toolbar}${floatHead}
+        <div class="table-wrap" id="tbl-wrap"><table>${tbody}</table></div>
+        ${state.showGen ? genModal() : ""}
+        ${state.dayEditor.open ? dayEditorModal() : ""}
+        ${state.empGen.open ? empGenModal() : ""}
+        ${state.empView.open ? empViewModal() : ""}`;
+
+      const wrap = document.getElementById('tbl-wrap');
+      wrap.scrollLeft = oldSL;
+      wrap.scrollTop = oldST;
+
+      // синхронизация скролла с плавающей шапкой
+      const fHead = document.getElementById('float-head');
+      let syncing = false;
+      wrap.addEventListener('scroll', ()=>{ if(syncing) return; syncing=true; fHead.scrollLeft=wrap.scrollLeft; syncing=false; });
+      fHead.addEventListener('scroll', ()=>{ if(syncing) return; syncing=true; wrap.scrollLeft=fHead.scrollLeft; syncing=false; });
+
+      // обработчики
+      document.getElementById('sel-month').onchange = e=>{ state.month=+e.target.value; state.focusDay=null; rerender(); };
+      document.getElementById('inp-year').oninput = e=>{ state.year=+(e.target.value||state.year); state.focusDay=null; rerender(false); };
+      document.getElementById('btn-compact').onclick = ()=>{ state.compact=!state.compact; rerender(false); };
+
+      const btnAdmin = document.getElementById('btn-admin');
+      if(btnAdmin) btnAdmin.onclick = ()=>{
+        const p=prompt("Пароль редактора:");
+        if(p===ADMIN_PASSWORD){ state.isAdmin=true; state.focusDay=null; rerender(); } else alert("Неверный пароль.");
+      };
+      const btnLogout = document.getElementById('btn-logout');
+      if(btnLogout) btnLogout.onclick = ()=>{ state.isAdmin=false; rerender(); };
+
+      document.getElementById('btn-add').onclick = addEmployeeFlow;
+      document.getElementById('btn-clear').onclick = clearMonth;
+      document.getElementById('btn-gen').onclick = ()=>{
+        if(!state.isAdmin) return alert('Только админ может формировать график.');
+        state.showGen=true; rerender(false);
+      };
+      const btnDayEditorOpen = document.getElementById('btn-day-editor-open');
+      if(btnDayEditorOpen) btnDayEditorOpen.onclick = ()=> openDayEditor();
+
+      // Новый запуск просмотра графика
+      const btnEmpView = document.getElementById('btn-emp-view');
+      if(btnEmpView) btnEmpView.onclick = ()=> openEmpView();
+
+      document.querySelector('.float-head').onclick = (e)=>{
+        const openBtn = e.target.closest('[data-act="open-day-editor"]');
+        if(openBtn){ openDayEditor(+openBtn.getAttribute('data-day')); return; }
+        const dayTarget = e.target.closest('[data-act="focus-day"]');
+        if(dayTarget && !state.isAdmin){
+          const day = +dayTarget.getAttribute('data-day');
+          state.focusDay = (state.focusDay===day) ? null : day;
+          rerender(false);
+          if(state.focusDay!=null) centerDayCol(state.focusDay);
+        }
+      };
+
+      const table = document.querySelector('table');
+      table.onclick = (e)=>{
+        const t = e.target.closest('[data-act]'); if(!t) return;
+        const act = t.getAttribute('data-act');
+        if(act==='toggle'){
+          const id = t.getAttribute('data-id'), day=+t.getAttribute('data-day');
+          toggleCell(id, day);
+        }else if(act==='del-emp'){
+          const id = t.getAttribute('data-id'); removeEmployee(id);
+        }else if(act==='open-emp-view'){
+          const id = t.getAttribute('data-id'); openEmpView(id);
+        }else if(act==='focus-day' && !state.isAdmin){
+          const day = +t.getAttribute('data-day'); state.focusDay = (state.focusDay===day) ? null : day; rerender(false); if(state.focusDay!=null) centerDayCol(state.focusDay);
+        }else if(act==='open-emp-gen'){
+          const id = t.getAttribute('data-id'); openEmpGen(id);
+        }
+      };
+
+      if(state.showGen){
+        document.getElementById('gen-close').onclick = ()=>{ state.showGen=false; rerender(false); };
+        document.getElementById('gen-apply').onclick = applyGeneration;
+        const tpl = document.getElementById('gen-template');
+        const covWrap = document.getElementById('cov-wrap');
+        const rotWrap = document.getElementById('rot-wrap');
+        function updateVisibility(){
+          const v = tpl.value;
+          covWrap.style.display = (v==='rotate_coverage') ? 'block' : 'none';
+          rotWrap.style.display = (v==='rotate_coverage') ? 'block' : 'none';
+        }
+        tpl.onchange = updateVisibility; updateVisibility();
+      }
+
+      if(state.dayEditor.open){
+        const close = ()=>{ state.dayEditor.open=false; rerender(false); };
+        document.getElementById('dayed-close').onclick = close;
+        document.getElementById('dayed-apply').onclick = applyDayEditor;
+        document.getElementById('dayed-date').onchange = e=>{ state.dayEditor.day = +e.target.value; rerender(false); };
+        document.getElementById('dayed-search').oninput = e=>{ state.dayEditor.filter = e.target.value.trim().toLowerCase(); rerender(false); };
+        document.getElementById('dayed-all-r').onclick = ()=> massSet('р');
+        document.getElementById('dayed-all-v').onclick = ()=> massSet('в');
+        document.getElementById('dayed-all-clear').onclick = ()=> massSet('');
+        for(const g of groups){
+          const el = document.getElementById('n-'+hash(g)); if(el){ el.oninput = e=>{ state.dayEditor.perGroupN[g] = Math.max(0, +e.target.value||0); }; }
+          const btn = document.getElementById('btn-apply-'+hash(g)); if(btn){ btn.onclick = ()=> applyCoverageForGroup(g); }
+        }
+      }
+
+      if(state.empGen.open){
+        document.getElementById('empgen-close').onclick = ()=>{ state.empGen.open=false; rerender(false); };
+        document.getElementById('empgen-apply').onclick = applyEmpGeneration;
+      }
+
+      if(state.empView.open){
+        const close = ()=>{ state.empView.open=false; rerender(false); };
+        document.getElementById('empview-close').onclick = close;
+        document.getElementById('empview-select').onchange = e=>{ state.empView.empId = e.target.value || null; rerender(false); };
+      }
+
+      if(state.focusDay!=null) centerDayCol(state.focusDay);
+    }
+
+    function getWorkersForDay(dayIndex){
+      const k = keyFor(state.year, state.month, dayIndex);
+      const list = [];
+      for(const e of state.data.employees){
+        if((e.assignments||{})[k] === 'р'){ list.push(e.name + " (" + e.group + ")"); }
+      }
+      return list;
+    }
+    function worksOn(emp, dayIndex){
+      const k = keyFor(state.year,state.month,dayIndex);
+      return (emp.assignments||{})[k]==='р';
+    }
+    function toggleCell(empId, dayIndex){
+      if(!state.isAdmin) return;
+      const data = sClone(state.data);
+      const emp = data.employees.find(e=>e.id===empId);
+      if(!emp) return;
+      const k = keyFor(state.year,state.month,dayIndex);
+      emp.assignments = emp.assignments || {};
+      const val = emp.assignments[k];
+      if(!val) emp.assignments[k]='р';
+      else if(val==='р') emp.assignments[k]='в';
+      else if(val==='в') emp.assignments[k]='от';
+      else if(val==='от') emp.assignments[k]='бл';
+      else delete emp.assignments[k];
+      state.data = data;
+      persist();
+      rerender(false);
+    }
+    function addEmployeeFlow(){
+      const name = prompt("ФИО сотрудника:"); if(!name) return;
+      const grp = prompt(`Группа (${groups.join(" / ")}):`, groups[0]);
+      if(!grp || !groups.includes(grp)) return alert("Неизвестная группа.");
+      const data = sClone(state.data);
+      data.employees.push({ id:id(), name:name.trim(), group:grp, assignments:{} });
+      state.data = data; persist(); rerender();
+    }
+    function removeEmployee(empId){
+      if(!state.isAdmin) return alert("Только админ может удалять сотрудников.");
+      if(!confirm("Удалить сотрудника?")) return;
+      const data = sClone(state.data);
+      data.employees = data.employees.filter(e=>e.id!==empId);
+      if(state.selectedEmpId===empId) state.selectedEmpId=null;
+      state.data = data; persist(); rerender();
+    }
+    function clearMonth(){
+      if(!state.isAdmin) return alert("Только админ может очищать месяц.");
+      if(!confirm("Очистить все назначения за выбранный месяц?")) return;
+      const data = sClone(state.data);
+      const days = daysInMonth(state.year,state.month);
+      data.employees = data.employees.map(e=>{
+        const a = sClone(e.assignments||{});
+        for(let i=0;i<days;i++){ const k=keyFor(state.year,state.month,i); if(a[k]) delete a[k]; }
+        return { ...e, assignments:a };
+      });
+      state.data = data; state.selectedEmpId=null; persist(); rerender();
+    }
+
+    function genModal(){
+      return `
+      <div class="modal-back">
+        <div class="modal">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+            <h3>Сформировать график на месяц</h3>
+            <button class="btn" id="gen-close">✕</button>
+          </div>
+          <div class="grid2">
+            <label>Шаблон
+              <select class="inp" id="gen-template" style="width:100%">
+                <option value="weekday">Пн–Пт «р», Сб/Вс «в»</option>
+                <option value="rotate_coverage">Ротация: N человек «р» в день (по группам)</option>
+                <option value="every_other">Через день: р/в/р/в…</option>
+                <option value="two_two">2/2: р,р,в,в…</option>
+                <option value="weekends_off">Только Сб/Вс «в» (остальное не трогать)</option>
+                <option value="clear_month">Очистить месяц (все статусы удалить)</option>
+              </select>
+            </label>
+            <label id="cov-wrap">N работников в день (для ротации)
+              <input id="gen-cov" type="number" min="1" value="1" class="inp" style="width:100%">
+            </label>
+          </div>
+          <div id="rot-wrap" class="muted" style="margin-top:6px">Ротация идёт по алфавиту внутри каждой группы. Остальные получают «в».</div>
+          <div class="grid2" style="margin-top:10px">
+            <label>Поведение в выходные
+              <select class="inp" id="gen-weekends" style="width:100%">
+                <option value="keep">Оставить по шаблону</option>
+                <option value="all_off">Всем «в» в Сб/Вс</option>
+              </select>
+            </label>
+            <label>Что делать с «от» и «бл»
+              <select class="inp" id="gen-protect" style="width:100%">
+                <option value="keep">Сохранять, не трогать</option>
+                <option value="override">Перезаписывать по шаблону</option>
+              </select>
+            </label>
+          </div>
+          <div class="grid2" style="margin-top:10px">
+            <label><input type="checkbox" id="gen-clear-first"> Очистить только «р/в» перед применением</label>
+            <label><input type="checkbox" id="gen-keep-existing" checked> Сохранять уже расставленные «р/в»</label>
+          </div>
+          <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px">
+            <button class="btn yellow" id="gen-apply">Применить к месяцу</button>
+          </div>
+        </div>
+      </div>`;
+    }
+
+    function applyGeneration(){
+      const tpl = document.getElementById('gen-template').value;
+      const cov = Math.max(1, Number(document.getElementById('gen-cov').value || 1));
+      const weekendsMode = document.getElementById('gen-weekends').value;
+      const protect = document.getElementById('gen-protect').value;
+      const clearFirst = document.getElementById('gen-clear-first').checked;
+      const keepExisting = document.getElementById('gen-keep-existing').checked;
+
+      const y = state.year, m = state.month;
+      const days = daysInMonth(y,m);
+      const data = sClone(state.data);
+
+      if(clearFirst){
+        data.employees = data.employees.map(e=>{
+          const a = sClone(e.assignments||{});
+          for(let d=0; d<days; d++){ const k = keyFor(y,m,d); if(a[k]==='р' || a[k]==='в') delete a[k]; }
+          return {...e, assignments:a};
+        });
+      }
+
+      function setStatus(emp, d, status){
+        const k = keyFor(y,m,d);
+        emp.assignments = emp.assignments || {};
+        const cur = emp.assignments[k];
+        if((cur==='от' || cur==='бл') && protect==='keep') return;
+        if(keepExisting && (cur==='р' || cur==='в')) return;
+        emp.assignments[k] = status;
+      }
+
+      if(tpl === 'clear_month'){
+        data.employees = data.employees.map(e=>{
+          const a = sClone(e.assignments||{});
+          for(let d=0; d<days; d++){ const k=keyFor(y,m,d); if(a[k]) delete a[k]; }
+          return {...e, assignments:a};
+        });
+      } else if(tpl === 'weekday' || tpl==='weekends_off'){
+        for(const e of data.employees){
+          for(let d=0; d<days; d++){
+            const d1=d+1, wk=isWeekend(y,m,d1);
+            if(tpl==='weekends_off'){ if(wk) setStatus(e,d,'в'); }
+            else{ setStatus(e,d, wk ? 'в' : 'р'); }
+          }
+        }
+      } else if(tpl === 'every_other' || tpl==='two_two'){
+        for(const e of data.employees){
+          if(tpl==='every_other'){
+            for(let d=0; d<days; d++){
+              const status = (d % 2 === 0) ? 'р' : 'в';
+              if(weekendsMode==='all_off' && isWeekend(y,m,d+1)) setStatus(e,d,'в'); else setStatus(e,d,status);
+            }
+          }else{
+            for(let d=0; d<days; d++){
+              const mod = d % 4;
+              const status = (mod===0||mod===1) ? 'р' : 'в';
+              if(weekendsMode==='all_off' && isWeekend(y,m,d+1)) setStatus(e,d,'в'); else setStatus(e,d,status);
+            }
+          }
+        }
+      } else if(tpl === 'rotate_coverage'){
+        for(const g of groups){
+          const emps = data.employees.filter(e=>e.group===g).sort((a,b)=>a.name.localeCompare(b.name,'ru',{sensitivity:'base'}));
+          const n = emps.length; if(n===0) continue;
+          const cov2 = Math.min(cov, n);
+          for(let d=0; d<days; d++){
+            const start = (d) % n; const wk = isWeekend(y,m,d+1);
+            for(let i=0;i<n;i++){
+              const emp = emps[i]; const rel = (i - start + n) % n;
+              if(rel < cov2){ if(!(weekendsMode==='all_off' && wk)) setStatus(emp,d,'р'); else setStatus(emp,d,'в'); }
+              else setStatus(emp,d,'в');
+            }
+          }
+        }
+      }
+
+      state.data = data; state.showGen = false; persist(); rerender();
+    }
+
+    function hash(s){ return btoa(unescape(encodeURIComponent(s))).replace(/=+$/,''); }
+    function dayEditorModal(){
+      const dMax = daysInMonth(state.year, state.month);
+      const d = (state.dayEditor.day==null) ? 0 : state.dayEditor.day;
+      const label = (i)=> `${String(i+1).padStart(2,'0')}.${String(state.month+1).padStart(2,'0')}.${state.year}`;
+      let rows = '';
+      for(const g of groups){
+        rows += `
+          <div class="gbar" style="margin:10px 0 6px">
+            <b>${g}</b> — выбрать N «р»:
+            <input class="inp" style="width:80px" type="number" min="0" id="n-${hash(g)}" value="${state.dayEditor.perGroupN[g]||0}">
+            <button class="btn" id="btn-apply-${hash(g)}">Применить</button>
+          </div>`;
+        const emps = state.data.employees.filter(e=>e.group===g).sort((a,b)=>a.name.localeCompare(b.name,'ru',{sensitivity:'base'}));
+        for(const e of emps){
+          if(state.dayEditor.filter && !e.name.toLowerCase().includes(state.dayEditor.filter)) continue;
+          const k = keyFor(state.year, state.month, d);
+          const cur = (e.assignments||{})[k] || '';
+          rows += `
+            <div class="row-item" style="display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center">
+              <div>${e.name}</div>
+              <div class="status" data-eid="${e.id}">
+                ${statusChip('','—', cur==='')}
+                ${statusChip('р','р', cur==='р')}
+                ${statusChip('в','в', cur==='в')}
+                ${statusChip('от','от', cur==='от')}
+                ${statusChip('бл','бл', cur==='бл')}
+              </div>
+            </div>`;
+        }
+      }
+      return `
+      <div class="modal-back">
+        <div class="modal">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+            <h3>Редактор дня</h3>
+            <button class="btn" id="dayed-close">✕</button>
+          </div>
+          <div class="grid2" style="margin-bottom:8px">
+            <label>День
+              <select id="dayed-date" class="inp" style="width:100%">
+                ${Array.from({length:dMax}).map((_,i)=>`<option value="${i}" ${i===d?'selected':''}>${label(i)}</option>`).join('')}
+              </select>
+            </label>
+            <label>Поиск по ФИО
+              <input id="dayed-search" class="inp search" placeholder="начните вводить...">
+            </label>
+          </div>
+          <div class="gbar" style="margin-bottom:8px">
+            <button class="btn yellow" id="dayed-all-r">Всем «р»</button>
+            <button class="btn" id="dayed-all-v">Всем «в»</button>
+            <button class="btn" id="dayed-all-clear">Очистить статусы</button>
+            <span class="muted">Подсказка: статусы «от/бл» генератор может сохранять, но здесь их можно менять вручную.</span>
+          </div>
+          <div class="rows" id="dayed-rows">${rows || '<div class="muted">Сотрудники не найдены</div>'}</div>
+          <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px">
+            <button class="btn yellow" id="dayed-apply">Сохранить</button>
+          </div>
+        </div>
+      </div>`;
+    }
+    function statusChip(val, label, active){ return `<button class="chip ${active?'active':''}" data-chip="${val}">${label}</button>`; }
+    function openDayEditor(dayIndex){
+      const days = daysInMonth(state.year, state.month);
+      let d = (typeof dayIndex==='number') ? dayIndex : 0; if(d<0) d=0; if(d>=days) d=days-1;
+      state.dayEditor = { open:true, day:d, filter:"", perGroupN:{} };
+      rerender(false);
+      setTimeout(()=>{
+        document.getElementById('dayed-rows').onclick = (e)=>{
+          const chip = e.target.closest('.chip'); if(!chip) return;
+          const wrap = e.target.closest('.status'); if(!wrap) return;
+          const eid = wrap.getAttribute('data-eid'); const val = chip.getAttribute('data-chip');
+          setStatusForEmployeeOnDay(eid, state.dayEditor.day, val);
+          wrap.querySelectorAll('.chip').forEach(c=>c.classList.remove('active')); chip.classList.add('active');
+        };
+      },0);
+    }
+    function setStatusForEmployeeOnDay(empId, day, val){
+      const data = sClone(state.data);
+      const emp = data.employees.find(e=>e.id===empId); if(!emp) return;
+      const k = keyFor(state.year, state.month, day);
+      emp.assignments = emp.assignments || {};
+      if(val==='') delete emp.assignments[k]; else emp.assignments[k]=val;
+      state.data = data;
+    }
+    function massSet(val){
+      const d = state.dayEditor.day; if(d==null) return;
+      const data = sClone(state.data);
+      for(const e of data.employees){
+        const k = keyFor(state.year,state.month,d);
+        if(val==='') { if((e.assignments||{})[k]) delete e.assignments[k]; }
+        else { e.assignments = e.assignments || {}; e.assignments[k]=val; }
+      }
+      state.data = data; rerender(false);
+    }
+    function applyCoverageForGroup(g){
+      const d = state.dayEditor.day; if(d==null) return;
+      const N = Math.max(0, +state.dayEditor.perGroupN[g]||0);
+      const data = sClone(state.data);
+      const emps = data.employees.filter(e=>e.group===g).sort((a,b)=>a.name.localeCompare(b.name,'ru',{sensitivity:'base'}));
+      for(const e of emps){ const k = keyFor(state.year,state.month,d); e.assignments = e.assignments || {}; }
+      for(let i=0;i<emps.length;i++){
+        const e = emps[i]; const k = keyFor(state.year,state.month,d);
+        if(i < N) e.assignments[k]='р'; else e.assignments[k]='в';
+      }
+      state.data = data; rerender(false);
+    }
+    function applyDayEditor(){ persist(); state.dayEditor.open=false; rerender(); }
+
+    function openEmpGen(empId){ state.empGen = { open:true, empId }; rerender(false); }
+    function empGenModal(){
+      const emp = state.data.employees.find(e=>e.id===state.empGen.empId);
+      const name = emp ? emp.name : '';
+      return `
+      <div class="modal-back">
+        <div class="modal">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+            <h3>Сформировать по сотруднику — ${name}</h3>
+            <button class="btn" id="empgen-close">✕</button>
+          </div>
+          <div class="grid2">
+            <label>Шаблон
+              <select id="empgen-template" class="inp" style="width:100%">
+                <option value="weekday">Пн–Пт «р», Сб/Вс «в»</option>
+                <option value="every_other">Через день: р/в/р/в…</option>
+                <option value="two_two">2/2: р,р,в,в…</option>
+                <option value="custom">Паттерн (строка)</option>
+                <option value="clear">Очистить «р/в»</option>
+              </select>
+            </label>
+            <label>Паттерн (для «Паттерн»), например: ррвв
+              <input id="empgen-pattern" class="inp" placeholder="ррвв" style="width:100%">
+            </label>
+          </div>
+          <div class="grid2" style="margin-top:10px">
+            <label>Поведение в выходные
+              <select class="inp" id="empgen-weekends" style="width:100%">
+                <option value="keep">Оставить по шаблону</option>
+                <option value="all_off">Сб/Вс всегда «в»</option>
+              </select>
+            </label>
+            <label>Защита «от/бл»
+              <select class="inp" id="empgen-protect" style="width:100%">
+                <option value="keep">Сохранять</option>
+                <option value="override">Перезаписывать</option>
+              </select>
+            </label>
+          </div>
+          <div class="grid2" style="margin-top:10px">
+            <label><input type="checkbox" id="empgen-keep-existing" checked> Сохранять уже расставленные «р/в»</label>
+            <label><input type="checkbox" id="empgen-clear-first"> Очистить «р/в» перед применением</label>
+          </div>
+          <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px">
+            <button class="btn yellow" id="empgen-apply">Применить</button>
+          </div>
+        </div>
+      </div>`;
+    }
+    function applyEmpGeneration(){
+      const emp = state.data.employees.find(e=>e.id===state.empGen.empId); if(!emp) return;
+      const tpl = document.getElementById('empgen-template').value;
+      const weekends = document.getElementById('empgen-weekends').value;
+      const protect = document.getElementById('empgen-protect').value;
+      const keepExisting = document.getElementById('empgen-keep-existing').checked;
+      const clearFirst = document.getElementById('empgen-clear-first').checked;
+      const patt = (document.getElementById('empgen-pattern').value || '').trim().toLowerCase();
+
+      const y = state.year, m = state.month;
+      const days = daysInMonth(y,m);
+      const data = sClone(state.data);
+      const E = data.employees.find(e=>e.id===emp.id);
+
+      function setStatus(d, status){
+        const k = keyFor(y,m,d);
+        E.assignments = E.assignments || {};
+        const cur = E.assignments[k];
+        if((cur==='от' || cur==='бл') && protect==='keep') return;
+        if(keepExisting && (cur==='р' || cur==='в')) return;
+        E.assignments[k] = status;
+      }
+
+      if(clearFirst){
+        for(let d=0; d<days; d++){ const k = keyFor(y,m,d); if(E.assignments && (E.assignments[k]==='р' || E.assignments[k]==='в')) delete E.assignments[k]; }
+      }
+
+      if(tpl==='clear'){
+        for(let d=0; d<days; d++){ const k = keyFor(y,m,d); if(E.assignments && (E.assignments[k]==='р' || E.assignments[k]==='в')) delete E.assignments[k]; }
+      } else if(tpl==='weekday'){
+        for(let d=0; d<days; d++){ const wk = isWeekend(y,m,d+1); if(weekends==='all_off' && wk) setStatus(d,'в'); else setStatus(d, wk ? 'в' : 'р'); }
+      } else if(tpl==='every_other'){
+        for(let d=0; d<days; d++){ const wk = isWeekend(y,m,d+1); const status = (d % 2 === 0) ? 'р' : 'в'; if(weekends==='all_off' && wk) setStatus(d,'в'); else setStatus(d,status); }
+      } else if(tpl==='two_two'){
+        for(let d=0; d<days; d++){ const wk = isWeekend(y,m,d+1); const mod = d % 4; const status = (mod===0||mod===1) ? 'р' : 'в'; if(weekends==='all_off' && wk) setStatus(d,'в'); else setStatus(d,status); }
+      } else if(tpl==='custom'){
+        if(!patt || !/^[рв]+$/.test(patt)) { alert("Паттерн должен содержать только буквы р и в, например: ррвв"); return; }
+        for(let d=0; d<days; d++){ const wk = isWeekend(y,m,d+1); const ch = patt[d % patt.length]; const status = ch==='р' ? 'р' : 'в'; if(weekends==='all_off' && wk) setStatus(d,'в'); else setStatus(d,status); }
+      }
+
+      state.data = data; state.empGen.open = false; persist(); rerender();
+    }
+
+    // ===== Новый просмотр графика сотрудника =====
+    function openEmpView(empId=null){
+      // если пришёл id — сразу показываем выбранного
+      state.empView.open = true;
+      state.empView.empId = empId || null;
+      rerender(false);
+    }
+    function empViewModal(){
+      const emps = state.data.employees.slice().sort((a,b)=>a.name.localeCompare(b.name,'ru',{sensitivity:'base'}));
+      const curId = state.empView.empId || (emps[0] ? emps[0].id : null);
+      const emp = emps.find(e=>e.id===curId) || null;
+
+      const days = daysInMonth(state.year, state.month);
+      
+// Колонки: надпись (день/число) строго над статусом
+let cells = '';
+let cnt = { 'р':0, 'в':0, 'от':0, 'бл':0, '':0 };
+for(let d=0; d<days; d++){
+  const d1 = d + 1;
+  const wd = ruWeekday(state.year, state.month, d1);
+  const k = keyFor(state.year, state.month, d);
+  const v = (emp && emp.assignments && emp.assignments[k]) || '';
+  if(cnt[v]!=null) cnt[v]++; else cnt['']++;
+  const cls = v ? (v==='р'?'mini-r':v==='в'?'mini-v':v==='от'?'mini-ot':'mini-bl') : '';
+  const wk = isWeekend(state.year, state.month, d1) ? ' mini-weekend' : '';
+  cells += `
+    <div class="empview-col">
+      <div class="empview-head${wk}" title="${String(d1).padStart(2,'0')}.${String(state.month+1).padStart(2,'0')}.${state.year}">${wd}<br>${d1}</div>
+      <div class="mini-cell ${cls}${wk}" title="${String(d1).padStart(2,'0')}.${String(state.month+1).padStart(2,'0')}.${state.year} — ${v||'—'}">${v||''}</div>
+    </div>`;
+}
+
+
+      const summary = `
+        <div class="summary">
+          <span class="pill">р: <b>${cnt['р']}</b></span>
+          <span class="pill">в: <b>${cnt['в']}</b></span>
+          <span class="pill">от: <b>${cnt['от']}</b></span>
+          <span class="pill">бл: <b>${cnt['бл']}</b></span>
+          <span class="pill">пусто: <b>${cnt['']}</b></span>
+        </div>`;
+
+      return `
+      <div class="modal-back">
+        <div class="modal">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+            <h3>График сотрудника — ${emp ? emp.name : 'не выбран'}</h3>
+            <button class="btn" id="empview-close">✕</button>
+          </div>
+          <div class="grid2" style="margin-bottom:8px">
+            <label>Сотрудник
+              <select class="inp" id="empview-select" style="width:100%">
+                ${emps.map(e=>`<option value="${e.id}" ${e.id===curId?'selected':''}>${e.name} (${e.group})</option>`).join('')}
+              </select>
+            </label>
+            <label>Месяц/Год
+              <div class="row">
+                <select class="inp" id="empview-month" disabled style="opacity:.7">
+                  ${Array.from({length:12}).map((_,i)=>`<option ${i===state.month?'selected':''}>${ruMonth(i)}</option>`).join('')}
+                </select>
+                <input class="inp" type="number" value="${state.year}" disabled style="width:100px;opacity:.7">
+              </div>
+            </label>
+          </div>
+          <div style="display:flex;gap:2px;overflow-x:auto">${cells}</div>
+          ${summary}
+          <div class="muted" style="margin-top:8px">Подсказка: выходные помечены тонкой рамкой.</div>
+        </div>
+      </div>`;
+    }
+    // ===== конец нового просмотра =====
+
+    (async function init(){
+      if(state.cloudReady){
+        const remote = await loadFromBackend();
+        if(remote && remote.employees){ state.data = remote; }
+      }
+      render();
+    })();
+
+    function rerender(){ render(); }
+
+  </script>
+</body>
+</html>
